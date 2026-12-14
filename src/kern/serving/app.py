@@ -5,17 +5,27 @@ import secrets
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
 
 import numpy as np
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from xgboost import XGBRegressor
 
-from kern import canary, evaluation, policy, reports, retraining, rollback, scaling, shadow
+from kern import (
+    canary,
+    evaluation,
+    policy,
+    reports,
+    retraining,
+    rollback,
+    scaling,
+    shadow,
+)
 from kern.config import get_settings
 from kern.data.features import build_features
 from kern.registry import (
@@ -266,6 +276,24 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+
+WEB_DIR = Path(__file__).resolve().parents[1] / "web"
+
+
+@app.get("/", include_in_schema=False)
+def dashboard():
+    return FileResponse(WEB_DIR / "index.html")
+
+
+@app.get("/app.css", include_in_schema=False)
+def dashboard_styles():
+    return FileResponse(WEB_DIR / "app.css", media_type="text/css")
+
+
+@app.get("/app.js", include_in_schema=False)
+def dashboard_script():
+    return FileResponse(WEB_DIR / "app.js", media_type="text/javascript")
 
 
 @app.get("/health")
