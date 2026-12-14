@@ -1,79 +1,230 @@
 # Kern
 
-Autonomous ML Model Reliability Platform
+**Kern is a self-hosted model-serving and reliability platform for electricity-load forecasts.** It serves an XGBoost model through a FastAPI API, stores versioned artifacts and metadata, records inference telemetry, evaluates delayed outcomes, and provides controlled model rollout and recovery workflows.
 
-Kern is an experimental platform for serving, monitoring,
-evaluating, and safely recovering deployed machine-learning models.
+The repository includes a lightweight web dashboard at `/` for service health, model registry, monitoring, incidents, live forecasts, and recording actual outcomes. The API remains available at `/docs`.
 
-The project investigates whether automated drift detection,
-model evaluation, canary deployment, and recovery policies can
-reduce model incidents while maintaining inference performance.
+> Kern is an experimental/development platform. The included forecast dataset and benchmark results are local experiments, not production guarantees.
 
-## Status
+## What it does
 
-- ✅ Phase 1 — Baseline model serving
-- ✅ Phase 2 — Observability core
-- ✅ Phase 3 — Close the loop and drift detection
-- 🚧 Phase 4 — From observation to action (detection loop, promotion gate, shadow evaluation, canary deployment, automated rollback, automated retraining, and capacity planning done)
+- Predicts electrical load (MW) from a target timestamp, temperature, and humidity.
+- Serves single and batch predictions, with optional shadow and canary routing.
+- Registers immutable model artifacts with checksums, schemas, reference distributions, and holdout metrics.
+- Captures request latency, predictions, and sampled features asynchronously.
+- Compares predictions to actual load when delayed outcomes are submitted.
+- Checks input quality and feature drift, creates/resolves incidents, and reports performance.
+- Gates model promotion, can roll back after qualifying critical performance incidents, and can train new candidates from labeled traffic.
+- Produces an advisory serving-capacity plan; it does not scale infrastructure itself.
 
-Phase 2 adds a versioned model registry, per-request telemetry, and data-quality
-monitoring. Phase 3 makes promotion take effect without a restart, records forecast
-outcomes so MAE and RMSE can be reported with explicit coverage, and compares live
-feature distributions against a stored reference sample using PSI and KS. Phase 4a runs those checks on a schedule and records breaches as incidents with a
-lifecycle. Kern now acts on that evidence, but only within bounded policies: promotion is
-gated, rollback reverts a recent promotion after a critical performance incident, and
-retraining turns the same labeled traffic into a new candidate without touching production.
-A capacity planner forecasts serving demand from recent traffic and recommends how many
-replicas the next hour needs, but it never scales anything itself.
+## Architecture
 
-## Batch Inference
+```mermaid
+flowchart TD
+    Browser[Dashboard or API client] --> API[FastAPI application]
+    API --> Features[Shared feature engineering]
+    Features --> Route{Production or canary routing}
+    Route --> Production[Production XGBoost model]
+    Route --> Canary[Optional canary model]
+    Production --> Response[Prediction response]
+    Canary --> Response
+    API --> Recorder[Bounded telemetry queue]
+    Recorder --> Writer[Background database writer]
+    Writer --> Postgres[(PostgreSQL)]
+    API --> Shadow[Optional shadow prediction]
+    Shadow --> ShadowWriter[Separate shadow writer]
+    ShadowWriter --> Postgres
+    API --> ObjectStore[(S3-compatible object store)]
+    API --> Postgres
+    Evaluator[Scheduled evaluator] --> Reports[Quality, drift, performance]
+    Reports --> Incidents[Incident lifecycle]
+    Incidents --> Actions[Guarded rollback, retraining, capacity plan]
+    Actions --> Postgres
+```
 
-Kern supports batch inference to reduce HTTP and Python overhead when processing multiple records.
+### Main components
 
-### API
-`POST /predict/batch`
-Accepts between 1 and 256 records. Returns predictions in the same order as input.
+- **FastAPI** handles predictions, management/report endpoints, and serves the static dashboard on the same origin.
+- **Feature engineering** in `src/kern/data/features.py` is shared by training and inference, including UTC timestamp normalization and calendar-derived features.
+- **PostgreSQL** stores registry metadata, assignments, request telemetry, delayed outcomes, monitoring checks, incidents, and action history. SQL migrations are under `migrations/`.
+- **S3-compatible object storage** (MinIO in the local Compose stack) stores model artifact bytes. The registry stores the artifact key and SHA-256 digest; load verifies the digest and feature schema before deserialization.
+- **Bounded background writers** decouple inference from telemetry persistence. Telemetry is best-effort: queue saturation or a failed write is counted/logged, and does not fail a prediction.
+- **Evaluation runner** periodically computes reports and syncs incident state. A PostgreSQL advisory lock prevents overlapping evaluation cycles across replicas.
 
-### How to run
-The API loads its model from the registry, so start the infrastructure first — see
-[Observability](#observability).
+## Quick start
 
-1. Start the API: `uv run uvicorn src.kern.serving.app:app`
-2. Run tests: `uv run pytest tests/test_serving.py`
-3. Run benchmark: `uv run benchmarks/serving_perf.py`
+### Prerequisites
 
-### Performance Results
-Measurements were obtained on Linux 7.0.0-38-generic x86_64 with XGBoost 3.4.1.
-Workload: 10,000 records, Concurrency 4, 3 repetitions (median reported).
+- Python 3.12 or later
+- [`uv`](https://docs.astral.sh/uv/)
+- Docker Engine with Docker Compose
 
-| Batch Size | P50 Latency (ms) | P95 Latency (ms) | Throughput (Rec/s) | Req/s | Server Time (ms) |
-|---|---:|---:|---:|---:|---:|
-| 1 | 38.17 | 66.21 | 96.95 | 96.95 | 18.69 |
-| 8 | 37.85 | 62.60 | 767.17 | 95.90 | 20.08 |
-| 32 | 41.05 | 67.29 | 2,914.63 | 91.08 | 20.67 |
-| 64 | 50.40 | 82.25 | 4,981.83 | 77.84 | 24.72 |
-| 256 | 55.66 | 81.30 | 17,516.59 | 68.42 | 29.78 |
+From the repository root:
 
-*Note: Latency refers to the whole HTTP request. Throughput refers to successfully processed prediction records per second. Results are local experimental measurements.*
+```bash
+uv sync
+docker compose up -d
+cp .env.example .env
+uv run python scripts/register_baseline.py
+uv run python -m uvicorn src.kern.serving.app:app --reload --port 8000
+```
 
-### Reliability Benchmark
-`benchmarks/reliability.py` measures how long Kern takes to detect and recover from
-three injected faults: out-of-range inputs (quality), a shifted feature distribution
-(drift), and forecasts paired with deliberately wrong outcomes (performance). It drives
-only the public API, so it measures the running detection loop rather than a mock.
+If your Docker installation only provides the legacy command, `docker-compose up -d` is equivalent. If `.env` is not present in your checkout, use the defaults from `src/kern/config.py` or create `.env` with the settings you need. Do not commit `.env` or put secrets in source control.
 
-Start the API with a short evaluation cycle and full feature sampling, and with automatic
-rollback and retraining disabled so the benchmark controls when production changes:
+Open:
+
+- Dashboard: <http://127.0.0.1:8000/>
+- Interactive API docs: <http://127.0.0.1:8000/docs>
+- Health: <http://127.0.0.1:8000/health>
+- Readiness (database and object store): <http://127.0.0.1:8000/ready>
+
+The dashboard sends a test forecast through `POST /predict`. To get meaningful MAE/RMSE and performance monitoring, submit actual load for a target timestamp that has a matching single-record forecast using the dashboard's outcome form or `POST /outcomes` in `/docs`.
+
+### Run tests
+
+```bash
+uv run pytest
+```
+
+The full suite includes database-backed tests and expects the Compose services to be available. To run tests that do not need the database:
+
+```bash
+uv run pytest -m "not db"
+```
+
+## Serving and API
+
+### Prediction request
+
+`POST /predict` accepts a target timestamp, temperature, and relative humidity:
+
+```json
+{
+  "timestamp": "2026-12-13T12:00:00Z",
+  "temperature_c": 20,
+  "humidity_pct": 50
+}
+```
+
+The response includes a request ID, served model version, forecast in MW, and inference latency. A naive timestamp is interpreted as UTC.
+
+`POST /predict/batch` accepts 1–256 records and returns predictions in input order. Batch telemetry is aggregate per request and has no single target timestamp, so batch forecasts are not used in the current delayed-outcome performance calculation.
+
+### Endpoint reference
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/health` | Process health |
+| `GET` | `/ready` | Database and object-store readiness, plus active model version |
+| `POST` | `/predict` | Single-record forecast |
+| `POST` | `/predict/batch` | Batch forecast (1–256 records) |
+| `GET` | `/models` | Registered model versions and stages |
+| `GET` | `/models/{name}/{version}` | Model metadata, metrics, and feature schema |
+| `POST` | `/models/{name}/{version}/promote` | Policy-checked promotion and in-process hot swap (`?force=true` overrides the gate) |
+| `POST` | `/models/{name}/{version}/shadow` | Attach a candidate for shadow evaluation |
+| `GET` / `DELETE` | `/shadow` | Inspect or detach shadow assignment |
+| `GET` | `/shadow/report?window=24h` | Production/shadow agreement and paired outcome metrics |
+| `POST` | `/models/{name}/{version}/canary?fraction=0.1` | Route a fraction of traffic to a candidate |
+| `GET` / `DELETE` | `/canary` | Inspect or detach canary assignment |
+| `GET` | `/canary/report?window=24h` | Served split, fallbacks, and paired metrics |
+| `POST` | `/outcomes` | Insert/update actual load for forecast target timestamps |
+| `GET` | `/telemetry/summary?window=1h` | Request/record totals and latency percentiles |
+| `GET` | `/quality/report?window=1h` | Feature quality checks |
+| `GET` | `/drift/report?window=1h` | PSI/KS checks against stored feature samples |
+| `GET` | `/performance/report?window=24h` | MAE, RMSE, sample count, and outcome coverage |
+| `GET` | `/incidents?status=open` | Incidents (`open`, `resolved`, or `all`) |
+| `POST` | `/evaluate` | Run one evaluation cycle now |
+| `POST` / `GET` | `/rollback`, `/rollbacks` | Trigger or inspect rollback decisions |
+| `POST` / `GET` | `/retrain`, `/retrain/runs` | Trigger or inspect retraining attempts |
+| `GET` | `/scaling/plan`, `/scaling/plans` | Inspect advisory capacity plans |
+
+State-changing operations such as promotion, shadow/canary assignment, outcomes, rollback, retraining, and evaluation accept bearer-token authentication when configured. The dashboard's read-only views do not require the token; the outcome form prompts for it when needed.
+
+## Model lifecycle and reliability behavior
+
+### Registry and promotion
+
+A model version records its artifact digest, schema, holdout metrics, and reference profile/sample. Promotion verifies that the artifact can be loaded and its schema matches the registry, then checks the candidate against production. By default, promotion requires a comparable holdout window, at least `KERN_PROMOTION_MIN_IMPROVEMENT` lower MAE (2% by default), and no open critical incident for that model. Blocked and successful decisions are persisted. `?force=true` overrides the policy gate but still records the decision.
+
+Train and register a candidate without promoting it:
+
+```bash
+uv run python scripts/train_candidate.py --version candidate-1
+```
+
+### Shadow and canary
+
+- **Shadow:** the candidate predicts on production requests, but its answer never reaches the client. Shadow predictions are written separately and can be compared later by request ID and shared outcomes.
+- **Canary:** a fraction of individual requests is served by the candidate. Canary predictions are real served answers and are attributed to the candidate version. If candidate inference fails, Kern falls back to production and records the fallback.
+- Shadow and canary assignments are mutually exclusive. Reports remain inconclusive until the configured paired-outcome sample thresholds are met (`KERN_SHADOW_MIN_SAMPLES` and `KERN_CANARY_MIN_SAMPLES`, both 20 by default).
+
+### Monitoring, incidents, and recovery
+
+The scheduled evaluator checks quality and drift over the last hour and performance over the last 24 hours. It opens or updates deduplicated incidents for actionable findings and resolves them only when that check had enough evidence to be evaluated; insufficient data does not count as healthy.
+
+Automatic rollback is deliberately narrow: only an open critical performance incident first seen after the active version was promoted may trigger rollback. Kern loads and verifies the most recently promoted eligible archived version before swapping the in-memory production state. Quality and drift alone do not trigger rollback.
+
+Automatic retraining can use sufficiently numerous, labeled historical forecasts after a critical performance incident. It registers a candidate, but never promotes or attaches it automatically. The promotion gate and shadow/canary workflows remain separate deployment controls.
+
+Capacity planning aggregates completed request-count buckets, forecasts near-term demand, and stores a replica recommendation. It is advisory only; Kern does not call Compose, Kubernetes, or an external autoscaler.
+
+## Configuration and security
+
+Settings use the `KERN_` environment prefix and can be loaded from `.env`. Common settings include:
+
+| Variable | Default | Purpose |
+|---|---:|---|
+| `KERN_DATABASE_URL` | `postgresql://kern:kern@localhost:5432/kern` | PostgreSQL connection |
+| `KERN_S3_ENDPOINT` | `http://localhost:9000` | S3-compatible object store |
+| `KERN_S3_BUCKET` | `kern-models` | Model bucket |
+| `KERN_MODEL_NAME` | `load-forecast` | Model loaded at startup |
+| `KERN_API_TOKEN` | empty | Bearer token for state-changing routes; empty disables auth and logs a warning |
+| `KERN_EVALUATION_INTERVAL` | `300` seconds | Evaluation cadence; `0` disables scheduled evaluation |
+| `KERN_FEATURE_SAMPLE_RATE` | `0.05` | Fraction of request events retaining feature snapshots |
+| `KERN_TELEMETRY_SAMPLE_RATE` | `1.0` | Fraction of requests recorded |
+| `KERN_RETENTION_DAYS` | `30` | Retention for eligible telemetry/check/history rows; `0` disables pruning |
+| `KERN_PROMOTION_MIN_IMPROVEMENT` | `0.02` | Required relative holdout-MAE improvement |
+| `KERN_ROLLBACK_ENABLED` | `true` | Enable automatic rollback checks |
+| `KERN_RETRAIN_ENABLED` | `true` | Enable automatic retraining checks |
+| `KERN_SCALING_ENABLED` | `true` | Enable advisory capacity planning |
+
+For local development, create a long random token and put it in the ignored `.env` file:
+
+```env
+KERN_API_TOKEN=replace-with-a-private-random-value
+```
+
+Restart the server after changing environment settings. For example, generate a token with `openssl rand -hex 32`. Never commit tokens, `.env` files, or credentials. Do not expose this development setup directly to the public internet without production-grade authentication, TLS, network controls, and secret management.
+
+## Benchmarks
+
+Benchmarks are local experiments and their numbers depend on hardware, runtime, database state, and workload. Re-run them on the target environment before using results as performance claims.
+
+### Batch serving benchmark
+
+With the API running, execute:
+
+```bash
+uv run benchmarks/serving_perf.py
+```
+
+The script tests batch sizes 1, 8, 32, 64, and 256 with concurrency 4, using 10,000 records, 50 warm-up requests, and 3 repetitions. It reports request latency percentiles, throughput, and error rate. The saved result file is ignored by Git because it is regenerated by the script.
+
+### Reliability benchmark
+
+The fault-injection benchmark exercises the public API and measures incident detection/recovery for input quality corruption, feature drift, and deliberately incorrect outcomes. Run only against a development database: `--reset` truncates benchmark-owned telemetry and incident tables.
+
+Start Kern with a short evaluation interval, full feature sampling, and automatic rollback/retraining disabled so the benchmark controls the scenario:
 
 ```bash
 KERN_EVALUATION_INTERVAL=5 \
 KERN_FEATURE_SAMPLE_RATE=1.0 \
 KERN_ROLLBACK_ENABLED=false \
 KERN_RETRAIN_ENABLED=false \
-uv run uvicorn src.kern.serving.app:app
+uv run python -m uvicorn src.kern.serving.app:app
 ```
 
-Then run the benchmark with a reset so each scenario starts from an empty window:
+In another terminal:
 
 ```bash
 uv run benchmarks/reliability.py \
@@ -81,172 +232,24 @@ uv run benchmarks/reliability.py \
   --database-url postgresql://kern:kern@localhost:5432/kern
 ```
 
-Each scenario records detection time (fault start to the first matching incident) and
-recovery time (fault removal to the incident resolving), plus the number of fault and
-recovery requests. Quality and drift recover by diluting the bad samples with traffic
-drawn from the production model's reference distribution; performance recovers by
-correcting the outcomes. `--reset` truncates telemetry, checks, incidents, outcomes, and
-the other benchmark-owned tables before each scenario; it is for development databases
-only. Without `--reset`, the benchmark refuses to start if quality, drift, or performance
-incidents are already open, and the measurement depends on how quiet the last hour was.
+`--reset` is destructive to benchmark-owned tables and must not be used against production data. The script refuses to run when shadow or canary assignments are attached. Results are written to an ignored JSON file. Detection/recovery times from a single run are observations, not service-level guarantees; repeat runs and report the workload and environment when publishing figures.
 
-The script refuses to start when a shadow or canary is attached, because those requests
-would be recorded against a non-production version. It writes
-`benchmarks/reliability_results.json` and exits non-zero if a scenario times out.
+## Repository layout
 
-#### Measured Results
-
-Measurement on Linux 7.0.0-42-generic x86_64, Python 3.12.15, evaluation interval 5s,
-full feature sampling, 2s polling, and `--reset` before each scenario:
-
-| Scenario | Fault requests | Detect | Recovery requests | Recover |
-|---|---:|---:|---:|---:|
-| Quality corruption | 60 | 3.2s | 1,750 | 40.4s |
-| Feature drift | 150 | 5.9s | 4,500 | 94.8s |
-| Performance decay | 30 | 2.6s | 0 (outcome correction) | 4.0s |
-
-Detection is fast because the evaluation loop runs every 5s. Recovery is dominated by
-dilution: an incident clears only when its bad samples fall below the quality threshold
-within the one-hour window, so drift takes longer to recover than it does to detect.
-Performance is different — it recovers as soon as corrected outcomes outweigh the bad
-ones, which took one further evaluation cycle.
-
-## Observability
-
-Kern versions models in a registry, records per-request telemetry, and compares live
-traffic against a reference profile of the training data.
-
-### Infrastructure
-```bash
-docker-compose up -d
-cp .env.example .env
-uv run python scripts/register_baseline.py
-uv run uvicorn src.kern.serving.app:app
+```text
+src/kern/             API, configuration, feature engineering, model ops, reports
+src/kern/serving/      FastAPI app and route handlers
+src/kern/web/          Static dashboard (HTML, CSS, JavaScript)
+src/kern/storage/      PostgreSQL migrations/pool and S3-compatible object store access
+migrations/            Ordered PostgreSQL schema migrations
+scripts/               Baseline registration, candidate training, and maintenance tasks
+benchmarks/            Serving and reliability benchmark harnesses
+tests/                 Unit and integration tests
 ```
 
-### Endpoints
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/models` | Registered versions and stages |
-| GET | `/models/{name}/{version}` | Full version metadata |
-| POST | `/models/{name}/{version}/promote` | Policy-checked promote and hot-swap; `?force=true` overrides |
-| POST | `/models/{name}/{version}/shadow` | Attach a candidate to score live traffic without serving it |
-| GET | `/shadow` | Current shadow assignment |
-| DELETE | `/shadow` | Detach the shadow |
-| GET | `/shadow/report?window=24h` | Agreement and outcome MAE for production vs shadow |
-| POST | `/models/{name}/{version}/canary?fraction=0.1` | Serve a fraction of traffic from a candidate |
-| GET | `/canary` | Current canary assignment and fraction |
-| DELETE | `/canary` | Detach the canary |
-| GET | `/canary/report?window=24h` | Served split, fallbacks, and outcome MAE for both versions |
-| POST | `/rollback` | Manually restore the previous production version |
-| GET | `/rollbacks?limit=20` | Recent rollback decisions, including refusals |
-| POST | `/retrain` | Train and register a candidate from labeled live traffic |
-| GET | `/retrain/runs?limit=20` | Recent retraining decisions, including skips and failures |
-| GET | `/scaling/plan` | Latest capacity plan and its recommendation |
-| GET | `/scaling/plans?limit=20` | Recent capacity plans, newest first |
-| POST | `/outcomes` | Upsert observed load for a target hour |
-| GET | `/telemetry/summary?window=1h` | Request counts, latency percentiles, dropped events |
-| GET | `/quality/report?window=1h` | Per-feature data-quality checks |
-| GET | `/performance/report?window=24h` | MAE, RMSE, samples, coverage for the serving version |
-| GET | `/drift/report?window=1h` | PSI/KS per monitored feature, persisted to `drift_checks` |
-| GET | `/incidents?status=open` | Incidents produced by the detection loop |
-| POST | `/evaluate` | Run one detection cycle immediately |
+## Development notes
 
-`KERN_API_TOKEN`, when set, is required as `Authorization: Bearer <token>` on promotion,
-shadow/canary attach and detach, `/rollback`, `/retrain`, `/outcomes`, and `/evaluate`. When
-unset they are open and startup logs a warning.
-
-The detection loop evaluates quality, drift, and performance every
-`KERN_EVALUATION_INTERVAL` seconds (default 300; `0` disables it) and records breaches as
-deduplicated incidents. A healthy cycle resolves them; `insufficient_data` does not.
-Data older than `KERN_RETENTION_DAYS` (default 30) is pruned, except open incidents.
-
-Promotion is refused with `409` unless the candidate's holdout MAE improves on production
-by at least `KERN_PROMOTION_MIN_IMPROVEMENT` (default 2%) and no critical incident is open
-for the model. Every attempt, including refusals and `?force=true` overrides, is written to
-`promotion_decisions`. Train a candidate with
-`uv run python scripts/train_candidate.py --version <name>`; it registers but does not
-promote.
-
-A shadow candidate predicts on every served request without changing the response. Its
-predictions land in `shadow_predictions`, and `/shadow/report` pairs them with production
-by `request_id`: agreement first, then each model's MAE on the same outcomes once they
-arrive. A verdict needs at least `KERN_SHADOW_MIN_SAMPLES` (default 20) paired outcomes.
-Promoting the shadowed version detaches it automatically.
-
-A canary serves a candidate to a fraction of requests while production answers the rest.
-The fraction must be strictly between 0 and 1: serving everything is a promotion, and
-pausing is a detach. A canary failure falls back to production, keeps the response `200`,
-and is marked `canary_fallback` and counted in `/canary/report`. Because a canary answer
-is a served answer, it lives in `prediction_events` under the canary's version, so the
-production quality, drift, and performance reports still describe only what production
-served. The report compares disjoint samples and needs `KERN_CANARY_MIN_SAMPLES` (default
-20) outcomes on each side before issuing a verdict. Shadow and canary are mutually
-exclusive: attaching one clears the other and reports which. Promoting the canary detaches
-it automatically.
-
-After each detection cycle, an automated rollback check looks for an open critical
-**performance** incident first seen after the current version was promoted. If one exists,
-production is restored to the most recently promoted archived version that loads, matches
-the feature schema, and has never been rolled back from. Quality and drift incidents never
-trigger a rollback: they describe inputs that an older model would also face. Automatic
-attempts are limited to versions promoted within `KERN_ROLLBACK_MAX_AGE_HOURS` (default 24)
-and to one per `KERN_ROLLBACK_COOLDOWN_MINUTES` (default 60), refusals included.
-`KERN_ROLLBACK_ENABLED=false` turns the automation off. Every decision is recorded in
-`rollback_events` and exposed by `GET /rollbacks`; `POST /rollback` performs the same move
-manually.
-
-When a critical performance incident is open, the same post-cycle hook retrains from
-labeled live traffic: forecasts whose target hour is in the past, whose prediction was
-recorded before that hour, and whose outcome has arrived. Duplicate targets keep the latest
-forecast, the newest `KERN_RETRAIN_HOLDOUT_FRACTION` (default 20%) becomes a temporal
-holdout, and the model is registered as an `auto-<timestamp>` candidate. Retraining never
-attaches, canaries, or promotes it; shadow, canary, and the promotion gate still decide
-deployment. Fewer than `KERN_RETRAIN_MIN_ROWS` (default 100) labeled rows in
-`KERN_RETRAIN_WINDOW_DAYS` (default 30) records a skip instead of training.
-`KERN_RETRAIN_COOLDOWN_HOURS` (default 24) limits automatic decisions per model, and
-`KERN_RETRAIN_ENABLED=false` disables automation. Every decision lands in `retraining_runs`
-and is exposed by `GET /retrain/runs`; `POST /retrain` runs the same attempt manually.
-Feature snapshots are sampled at `KERN_FEATURE_SAMPLE_RATE` (default 5%), so deployments
-that retrain regularly should raise it.
-
-The same post-cycle hook produces an advisory capacity plan. Serving requests from
-`prediction_events` are counted into completed `KERN_SCALING_STEP_MINUTES` (default 5)
-buckets over `KERN_SCALING_LOOKBACK_MINUTES` (default 60); the current partial bucket is
-ignored so a half-finished interval cannot look like a traffic drop. The bucket series is
-smoothed with Holt's linear trend and projected `KERN_SCALING_HORIZON_MINUTES` (default 60)
-ahead. Peak forecast RPS is sized with
-`ceil(rps / (KERN_SCALING_RPS_PER_REPLICA × KERN_SCALING_TARGET_UTILIZATION))`, clamped to
-`KERN_SCALING_MIN_REPLICAS` / `KERN_SCALING_MAX_REPLICAS` (defaults 1 / 10). Per-replica
-capacity defaults to 90 req/s and utilization to 0.7; both are deployment-specific. Fewer
-than `KERN_SCALING_MIN_BUCKETS` (default 3) non-empty buckets yields an `insufficient_data`
-plan rather than a guess. Plans are stored in `scaling_plans`, exposed by `/scaling/plan`,
-`/scaling/plans`, and the `scaling` field of `/evaluate`, and pruned with retention.
-`KERN_SCALING_ENABLED=false` disables planning. The recommendation is advisory: Kern does
-not call Kubernetes, Compose, or any process manager.
-
-Batch telemetry carries one feature snapshot for up to 256 rows, so batch predictions do
-not record a `target_ts` and are excluded from `/performance/report`. Drift checks skip
-calendar features (`hour`, `month`, …) because they are deterministic given the target
-timestamp and would alarm on the clock rather than on the input.
-
-### Tests
-`uv run pytest` requires the compose stack. `uv run pytest -m "not db"` runs only the
-tests that need no infrastructure.
-
-## Roadmap
-
-- [x] Baseline model and dataset
-- [x] Prediction API
-- [x] Serving benchmarks
-- [x] Model registry
-- [x] Runtime telemetry
-- [x] Data-quality monitoring
-- [x] Drift detection
-- [x] Candidate training and promotion gate
-- [x] Automated retraining
-- [x] Shadow evaluation
-- [x] Canary deployment
-- [x] Automated rollback
-- [x] Predictive autoscaling
-- [x] Reliability benchmarks
+- The root URL `/` is the dashboard; use `/docs` to explore the HTTP API. Kern does not currently implement OpenAI-compatible `/v1/models`.
+- Batch predictions have aggregate telemetry and no single target timestamp; use `/predict` when measuring forecast accuracy against one actual outcome.
+- Feature drift is a signal that inputs changed, not proof that model quality degraded. Performance reports require matching actual outcomes.
+- Automatic rollout and recovery policies are intentionally bounded and auditable; generated candidates are not silently promoted.
