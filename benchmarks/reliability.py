@@ -26,6 +26,7 @@ Ensure the API and the benchmark point at the same database when using `--reset`
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import platform
@@ -33,7 +34,7 @@ import random
 import sys
 import time
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -170,7 +171,7 @@ class KernClient:
         draw = self._rng.random()
         if draw <= points[0][0]:
             return float(points[0][1])
-        for (low_q, low_v), (high_q, high_v) in zip(points, points[1:]):
+        for (low_q, low_v), (high_q, high_v) in itertools.pairwise(points):
             if draw <= high_q:
                 span = high_q - low_q
                 if span <= 0:
@@ -204,7 +205,7 @@ class KernClient:
         humidity_pct: float,
         timestamp: datetime | None = None,
     ) -> dict[str, Any]:
-        target = timestamp or datetime.now(timezone.utc)
+        target = timestamp or datetime.now(UTC)
         return self._request(
             "POST",
             "/predict",
@@ -524,7 +525,7 @@ def run_performance_scenario(
         cleanup_kinds=["performance"],
     )
     started = time.monotonic()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     forecasts: list[tuple[datetime, float]] = []
     for index in range(args.performance_count):
         target = now + timedelta(hours=index + 1)
@@ -638,7 +639,7 @@ def check_feature_sampling(client: KernClient, requests: int) -> None:
 
 def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     client = KernClient(args.base_url, args.token, args.request_timeout, seed=args.seed)
-    started_at = datetime.now(timezone.utc)
+    started_at = datetime.now(UTC)
     try:
         model_name, version, profile = check_preconditions(client, args)
         client.reference_profile = profile
@@ -698,7 +699,7 @@ def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     finally:
         client.close()
 
-    finished_at = datetime.now(timezone.utc)
+    finished_at = datetime.now(UTC)
     payload = {
         "metadata": {
             "started_at": started_at.isoformat(),

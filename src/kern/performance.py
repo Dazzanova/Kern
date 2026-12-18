@@ -5,10 +5,10 @@ Pure functions: no database, no I/O. The subtle part of performance tracking is
 be tested without infrastructure.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from math import sqrt
-from typing import Iterable
 
 # (recorded_at, target_ts, prediction)
 PredictionRow = tuple[datetime, datetime | None, float]

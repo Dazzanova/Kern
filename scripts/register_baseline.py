@@ -4,13 +4,15 @@ Requires: docker-compose up -d, and models/baseline.json plus data/train.csv
 present locally (both are gitignored; regenerate with the training pipeline).
 """
 
-from pathlib import Path
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+from sklearn.metrics import mean_absolute_error, mean_squared_error  # noqa: E402
 from xgboost import XGBRegressor  # noqa: E402
 
 from kern.config import get_settings  # noqa: E402
@@ -19,8 +21,6 @@ from kern.quality import profile_reference, reference_sample  # noqa: E402
 from kern.registry import promote, register  # noqa: E402
 from kern.storage.db import apply_migrations, create_pool  # noqa: E402
 from kern.storage.objects import ObjectStore  # noqa: E402
-from sklearn.metrics import mean_absolute_error, mean_squared_error  # noqa: E402
-import numpy as np  # noqa: E402
 
 
 def main() -> None:
@@ -40,8 +40,8 @@ def main() -> None:
     metrics = {
         "mae": float(mean_absolute_error(test["load_mw"], predictions)),
         "rmse": float(np.sqrt(mean_squared_error(test["load_mw"], predictions))),
-        "train_rows": int(len(train)),
-        "test_rows": int(len(test)),
+        "train_rows": len(train),
+        "test_rows": len(test),
     }
 
     pool = create_pool(settings.database_url)

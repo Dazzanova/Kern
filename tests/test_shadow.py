@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -23,7 +23,7 @@ def test_attach_upserts_and_detach_is_idempotent(pg):
 
 @pytest.mark.db
 def test_report_pairs_by_request_and_scores_both_models(pg):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     t1, t2, t3 = (now + timedelta(hours=n) for n in (1, 2, 3))
     req1, req2, req3 = uuid4(), uuid4(), uuid4()
 
@@ -76,7 +76,7 @@ def test_report_pairs_by_request_and_scores_both_models(pg):
 
 @pytest.mark.db
 def test_report_is_inconclusive_below_the_sample_gate(pg):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     target = now + timedelta(hours=1)
     request_id = uuid4()
 
@@ -122,7 +122,7 @@ def test_report_without_an_assignment_is_explicit(pg):
         shadow_version=None,
         production_version="v1",
         window="24h",
-        since=datetime.now(timezone.utc),
+        since=datetime.now(UTC),
         min_samples=20,
     )
 

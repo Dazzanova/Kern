@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -83,7 +83,7 @@ def test_report_without_an_assignment_is_explicit():
         production_version="v1",
         fraction=None,
         window="24h",
-        since=datetime.now(timezone.utc),
+        since=datetime.now(UTC),
         min_samples=20,
     )
 
@@ -115,7 +115,7 @@ def test_attach_persists_fraction_and_detach_is_idempotent(pg):
 
 @pytest.mark.db
 def test_report_separates_versions_and_counts_fallbacks(pg):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     t1, t2 = (now + timedelta(hours=n) for n in (1, 2))
 
     with pg.connection() as conn:
@@ -156,7 +156,7 @@ def test_report_separates_versions_and_counts_fallbacks(pg):
 
 @pytest.mark.db
 def test_report_is_inconclusive_below_the_sample_gate(pg):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     target = now + timedelta(hours=1)
 
     with pg.connection() as conn:

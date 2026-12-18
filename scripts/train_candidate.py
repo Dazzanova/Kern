@@ -10,9 +10,9 @@ Artifacts are written under `models/candidates/` (gitignored).
 """
 
 import argparse
-from datetime import datetime, timezone
-from pathlib import Path
 import sys
+from datetime import UTC, datetime
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -30,7 +30,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--version",
-        default=datetime.now(timezone.utc).strftime("cand-%Y%m%dT%H%M%S"),
+        default=datetime.now(UTC).strftime("cand-%Y%m%dT%H%M%S"),
         help="registry version name (default: a UTC timestamp)",
     )
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data")

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -104,7 +104,7 @@ def _open_incident(
     severity="critical",
     first_seen=None,
 ):
-    first_seen = first_seen or datetime.now(timezone.utc)
+    first_seen = first_seen or datetime.now(UTC)
     with pg.connection() as conn:
         conn.execute(
             "INSERT INTO incidents (dedupe_key, model_name, model_version, kind, "
@@ -156,7 +156,7 @@ def test_an_incident_opened_before_promotion_does_not_trigger(
         _open_incident(
             pg,
             baseline_model,
-            first_seen=datetime.now(timezone.utc) - timedelta(hours=1),
+            first_seen=datetime.now(UTC) - timedelta(hours=1),
         )
         promote(pg, name="load-forecast", version=baseline_model)
 
@@ -238,7 +238,7 @@ def test_max_age_refuses_an_old_promotion(pg, store, baseline_model, tmp_path):
         _open_incident(
             pg,
             baseline_model,
-            first_seen=datetime.now(timezone.utc) - timedelta(hours=47),
+            first_seen=datetime.now(UTC) - timedelta(hours=47),
         )
 
         outcome = rollback.attempt(

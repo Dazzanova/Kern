@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run mypy src
+
+  test-unit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python-version }}
+      - run: uv sync --frozen
+      - name: Run unit tests
+        run: uv run pytest -m "not db" --cov=kern --cov-branch --cov-report=term --cov-report=xml -q
+      - name: Upload coverage
+        if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage.xml
+
+  test-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: kern
+          POSTGRES_PASSWORD: kern
+          POSTGRES_DB: kern
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kern -d kern"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 30
+      minio:
+        image: bitnami/minio:latest
+        env:
+          MINIO_ROOT_USER: kern
+          MINIO_ROOT_PASSWORD: kern-secret
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "curl -f http://localhost:9000/minio/health/live"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      KERN_TEST_DATABASE_URL: postgresql://kern:kern@localhost:5432/kern_test
+      KERN_S3_ENDPOINT: http://localhost:9000
+      KERN_S3_BUCKET: kern-models
+      KERN_S3_ACCESS_KEY: kern
+      KERN_S3_SECRET_KEY: kern-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Run full test suite against live services
+        run: uv run pytest --cov=kern --cov-branch --cov-report=term -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the serving image
+        run: docker build -t kern:ci .

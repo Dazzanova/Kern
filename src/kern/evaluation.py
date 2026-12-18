@@ -2,7 +2,7 @@
 
 import logging
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from kern import incidents, reports
 from kern.windows import parse_window
@@ -32,7 +32,7 @@ def run_cycle(pool, current, settings) -> dict:
             return {"skipped": "locked"}
 
         try:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             quality = reports.quality_report(
                 pool,
                 current,
@@ -120,7 +120,7 @@ def run_retention(pool, days: int) -> dict:
 def run_scheduled(app) -> dict:
     result = run_cycle(app.state.pool, app.state.current, app.state.settings)
 
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     if app.state.last_retention != today:
         result["retention"] = run_retention(
             app.state.pool, app.state.settings.retention_days

@@ -1,4 +1,5 @@
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 import pandas as pd
 
@@ -87,10 +88,9 @@ def evaluate_feature(
     )
 
     std = reference["std"]
-    if std and std > 0:
-        z_score = abs(float(present.mean()) - reference["mean"]) / std
-    else:
-        z_score = 0.0
+    z_score = (
+        abs(float(present.mean()) - reference["mean"]) / std if std and std > 0 else 0.0
+    )
 
     return [
         {

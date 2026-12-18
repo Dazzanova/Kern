@@ -4,8 +4,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import psycopg
 from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
 from xgboost import XGBRegressor
 
 from kern.storage.objects import ObjectStore
@@ -73,7 +73,7 @@ def compute_digest(data: bytes) -> str:
 
 
 def register(
-    pool: psycopg.Connection | Any,
+    pool: ConnectionPool | Any,
     store: ObjectStore,
     *,
     name: str,

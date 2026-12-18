@@ -8,7 +8,7 @@ import logging
 import queue
 import threading
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from statistics import mean
 
 from kern.performance import summarize_performance
@@ -138,7 +138,7 @@ class ShadowWriter:
             return 0
 
         self.persisted += len(batch)
-        self.last_flush_at = datetime.now(timezone.utc)
+        self.last_flush_at = datetime.now(UTC)
         return len(batch)
 
 
@@ -248,7 +248,7 @@ def build_report(
             (model_name, since),
         ).fetchall()
 
-    outcomes = {ts: value for ts, value in outcome_rows}
+    outcomes = dict(outcome_rows)
     production = summarize_performance(
         [
             (recorded_at, target_ts, production_mean)

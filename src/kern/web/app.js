@@ -167,11 +167,55 @@ $("#prediction-form").addEventListener("submit", async (event) => {
   }
 });
 
+$("#outcome-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  const result = $("#outcome-result");
+  const button = $("#outcome-button");
+  const target = new Date(form.get("target_ts"));
+  const actual = Number(form.get("actual_mw"));
+  if (Number.isNaN(target.getTime()) || !Number.isFinite(actual) || actual < 0) {
+    result.className = "prediction-result error";
+    result.textContent = "Enter a valid target time and a non-negative actual load.";
+    return;
+  }
+  button.disabled = true;
+  button.innerHTML = "Submitting…";
+  result.className = "prediction-result hidden";
+  try {
+    const token = String(form.get("api_token") || "").trim();
+    const headers = { "Content-Type": "application/json", Accept: "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetch(`${API}/outcomes`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ observations: [{ target_ts: target.toISOString(), actual_mw: actual }] }),
+    });
+    const body = await response.json();
+    if (!response.ok) {
+      const detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body);
+      if (response.status === 401) throw new Error("Unauthorized. Check the API token and try again.");
+      throw new Error(detail);
+    }
+    result.className = "prediction-result";
+    result.innerHTML = `<strong>Outcome recorded</strong><small>${number(body.inserted, 0)} new · ${number(body.updated, 0)} updated · Target ${escapeHtml(target.toLocaleString())}</small>`;
+    event.currentTarget.elements.api_token.value = "";
+    await Promise.allSettled([loadDashboard()]);
+  } catch (error) {
+    result.className = "prediction-result error";
+    result.innerHTML = `<strong>Could not record outcome</strong><small>${escapeHtml(error.message)}</small>`;
+  } finally {
+    button.disabled = false;
+    button.innerHTML = 'Submit actual outcome <span>→</span>';
+  }
+});
+
 $("#refresh-button").addEventListener("click", loadDashboard);
 $("#window-select").addEventListener("change", loadMonitoring);
 const timestampField = $("input[name='timestamp']");
 const localNow = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
 timestampField.value = localNow.toISOString().slice(0, 16);
+$("input[name='target_ts']").value = localNow.toISOString().slice(0, 16);
 loadDashboard();
 refreshTimer = setInterval(loadDashboard, 30000);
 window.addEventListener("beforeunload", () => clearInterval(refreshTimer));

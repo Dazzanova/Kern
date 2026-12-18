@@ -6,8 +6,8 @@ artifact are untouched, so existing versions do not need re-registering.
 Requires: docker-compose up -d and data/train.csv (gitignored).
 """
 
-from pathlib import Path
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))

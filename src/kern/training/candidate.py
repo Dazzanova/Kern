@@ -67,8 +67,8 @@ def build_candidate(
         metrics={
             "mae": float(mean_absolute_error(y_test, predictions)),
             "rmse": float(np.sqrt(mean_squared_error(y_test, predictions))),
-            "train_rows": int(len(train_df)),
-            "test_rows": int(len(test_df)),
+            "train_rows": len(train_df),
+            "test_rows": len(test_df),
             "train_start": _iso(train_df["timestamp"].min()),
             "train_end": _iso(train_df["timestamp"].max()),
             "test_start": _iso(test_df["timestamp"].min()),

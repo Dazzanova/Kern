@@ -1,8 +1,9 @@
 [project]
 name = "kern"
 version = "0.1.0"
-description = "Add your description here"
+description = "Self-hosted model-serving and reliability platform for electricity-load forecasting"
 readme = "README.md"
+license = "MIT"
 authors = [
     { name = "AnandNair4", email = "dazzanova1@gmail.com" }
 ]
@@ -17,15 +18,19 @@ dependencies = [
     "psycopg[binary,pool]>=3.2.0",
     "pydantic>=2.13.5",
     "pydantic-settings>=2.0.0",
-    "pytest>=9.1.1",
     "scikit-learn>=1.9.1",
     "scipy>=1.18.1",
     "uvicorn>=0.54.0",
     "xgboost>=3.4.1",
 ]
 
-[project.scripts]
-kern = "kern:main"
+[dependency-groups]
+dev = [
+    "mypy>=1.18.0",
+    "pytest>=9.1.1",
+    "pytest-cov>=7.0.0",
+    "ruff>=0.14.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.12.19,<0.13.0"]
@@ -34,4 +39,36 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 markers = [
     "db: requires the docker-compose stack (PostgreSQL and MinIO)",
+]
+
+[tool.mypy]
+python_version = "3.12"
+# pandas, xgboost, sklearn, boto3 ship no type stubs; do not fail on their imports.
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["kern"]
+branch = true
+
+[tool.coverage.report]
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "UP",  # pyupgrade
+    "SIM", # flake8-simplify
+    "RUF", # ruff-specific rules
 ]

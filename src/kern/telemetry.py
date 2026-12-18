@@ -4,7 +4,7 @@ import queue
 import random
 import threading
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from psycopg.types.json import Jsonb
@@ -167,7 +167,7 @@ class TelemetryWriter:
             return 0
 
         self.persisted += len(batch)
-        self.last_flush_at = datetime.now(timezone.utc)
+        self.last_flush_at = datetime.now(UTC)
         return len(batch)
 
 

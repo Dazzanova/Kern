@@ -1,10 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from kern.performance import choose_forecast, summarize_performance
 
-BASE = datetime(2025, 4, 1, tzinfo=timezone.utc)
+BASE = datetime(2025, 4, 1, tzinfo=UTC)
 
 
 def ts(hours: float) -> datetime:

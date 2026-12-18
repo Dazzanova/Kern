@@ -1,16 +1,14 @@
 import asyncio
+import contextlib
 import json
 import platform
 import statistics
 import time
-from dataclasses import dataclass, asdict
-from datetime import datetime
-from pathlib import Path
+from dataclasses import asdict, dataclass
 
 import httpx
-import numpy as np
-import pandas as pd
 import xgboost as xgb
+
 
 @dataclass
 class BenchmarkResult:
@@ -51,10 +49,8 @@ async def run_benchmark(
 
     # Warm-up
     for i in range(min(warmup_count, total_requests)):
-        try:
+        with contextlib.suppress(Exception):
             await client.post(url, json={"records": batches[i]})
-        except Exception:
-            pass
 
     semaphore = asyncio.Semaphore(concurrency)
 
@@ -125,10 +121,14 @@ async def main():
             return
 
         for batch_size in BATCH_SIZES:
-            print(f"Benchmarking batch_size={batch_size}, concurrency={CONCURRENCY}...", end=" ", flush=True)
+            print(
+                f"Benchmarking batch_size={batch_size}, concurrency={CONCURRENCY}...",
+                end=" ",
+                flush=True,
+            )
 
             rep_results = []
-            for r in range(REPETITIONS):
+            for _ in range(REPETITIONS):
                 req_lats, srv_lats, wall_time, successes = await run_benchmark(
                     client, BASE_URL, records, batch_size, CONCURRENCY, WARMUP_COUNT
                 )
@@ -174,10 +174,18 @@ async def main():
 
     # Summary Table
     print("\n" + "="*80)
-    print(f"{'Batch':<10} {'P50 (ms)':<12} {'P95 (ms)':<12} {'P99 (ms)':<12} {'Req/s':<12} {'Rec/s':<12} {'Err%':<8}")
+    header = (
+        f"{'Batch':<10} {'P50 (ms)':<12} {'P95 (ms)':<12} {'P99 (ms)':<12} "
+        f"{'Req/s':<12} {'Rec/s':<12} {'Err%':<8}"
+    )
+    print(header)
     print("-" * 80)
     for res in all_results:
-        print(f"{res.batch_size:<10} {res.p50_ms:<12.2f} {res.p95_ms:<12.2f} {res.p99_ms:<12.2f} {res.req_per_sec:<12.2f} {res.rec_per_sec:<12.2f} {res.error_rate:<8.2f}")
+        row = (
+            f"{res.batch_size:<10} {res.p50_ms:<12.2f} {res.p95_ms:<12.2f} {res.p99_ms:<12.2f} "
+            f"{res.req_per_sec:<12.2f} {res.rec_per_sec:<12.2f} {res.error_rate:<8.2f}"
+        )
+        print(row)
     print("="*80)
 
     # Save to JSON

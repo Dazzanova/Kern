@@ -5,8 +5,8 @@ version. Nothing here promotes, rolls back, or decides anything automatically.
 """
 
 import random
+from collections.abc import Callable
 from datetime import datetime
-from typing import Callable
 
 from kern.performance import summarize_performance
 
@@ -127,7 +127,7 @@ def build_report(
             "WHERE model_name = %s AND target_ts >= %s",
             (model_name, since),
         ).fetchall()
-    outcomes = {ts: value for ts, value in outcome_rows}
+    outcomes = dict(outcome_rows)
 
     production = summarize_performance(production_rows, outcomes)
     canary = summarize_performance(canary_rows, outcomes)

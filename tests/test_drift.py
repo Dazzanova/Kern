@@ -114,14 +114,14 @@ def test_overall_status_without_psi_is_insufficient_data():
 def test_time_derived_features_are_not_drift_signals():
     """A 1h window only ever contains one hour value, so comparing it to the
     training range would report permanent drift."""
-    assert TIME_DERIVED_FEATURES == {
+    assert {
         "hour",
         "day_of_week",
         "is_weekend",
         "day_of_year",
         "month",
         "time_index_hours",
-    }
+    } == TIME_DERIVED_FEATURES
     # The exogenous inputs must stay monitored.
     assert "temperature_c" not in TIME_DERIVED_FEATURES
     assert "humidity_pct" not in TIME_DERIVED_FEATURES

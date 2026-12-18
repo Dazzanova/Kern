@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from kern!")
+"""Kern: a self-hosted model-serving and reliability platform."""
