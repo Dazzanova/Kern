@@ -1,5 +1,5 @@
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -120,7 +120,7 @@ def test_summarize_reports_counts_and_latency(pg):
     recorder.record(make_event(duration_ms=30.0, batch_size=4))
     writer.drain_once()
 
-    summary = summarize(pg, since=datetime.now(timezone.utc).replace(year=2000))
+    summary = summarize(pg, since=datetime.now(UTC).replace(year=2000))
 
     assert summary["requests"] == 2
     assert summary["records"] == 6

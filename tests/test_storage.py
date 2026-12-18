@@ -28,7 +28,7 @@ def test_migrations_create_all_tables(pg):
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
         ).fetchall()
 
-    assert EXPECTED_TABLES <= {row[0] for row in rows}
+    assert {row[0] for row in rows} >= EXPECTED_TABLES
 
 
 def test_prediction_events_has_target_timestamp(pg):

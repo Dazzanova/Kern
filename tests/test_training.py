@@ -39,7 +39,8 @@ def test_training_uses_shared_feature_builder():
     import kern.training.train as train_module
 
     assert train_module.build_features is build_features
-    assert list(FEATURE_COLUMNS) == list(build_features(generate_dataset("2025-01-01", 10, 42)).columns)
+    columns = list(build_features(generate_dataset("2025-01-01", 10, 42)).columns)
+    assert list(FEATURE_COLUMNS) == columns
 
 
 def test_feature_count_matches_rows():
@@ -116,7 +117,7 @@ def test_reference_sample_respects_the_limit():
 
 def test_trained_candidate_predicts_finite_values():
     candidate = small_candidate()
-    train, test = split()
+    _, test = split()
 
     predictions = candidate.model.predict(build_features(test))
 

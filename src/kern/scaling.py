@@ -10,7 +10,7 @@ above the database helpers so the math can be tested without infrastructure.
 
 import logging
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from psycopg.types.json import Jsonb
 
@@ -24,7 +24,7 @@ HOLT_BETA = 0.3
 
 def _iso_bucket(index: int, step_seconds: int) -> str:
     return datetime.fromtimestamp(
-        index * step_seconds, tz=timezone.utc
+        index * step_seconds, tz=UTC
     ).isoformat()
 
 
@@ -41,7 +41,7 @@ def bucket_requests(
     bucket_count = max(1, lookback_minutes // step_minutes)
     first_index = current_index - bucket_count
 
-    counts = {index: 0 for index in range(first_index, current_index)}
+    counts = dict.fromkeys(range(first_index, current_index), 0)
     for recorded_at in rows:
         index = int(recorded_at.timestamp() // step_seconds)
         if index in counts:
@@ -155,23 +155,28 @@ def build_plan(
     )
     last_start = datetime.fromisoformat(buckets[-1]["starts_at"])
     step = timedelta(minutes=step_minutes)
-    forecast = [
-        {
-            "starts_at": (last_start + step * (index + 1)).isoformat(),
-            "rps": rate,
-            "replicas": replicas_for_rate(
+    forecast = []
+    replica_counts = []
+    for index, rate in enumerate(rates):
+        replica_counts.append(
+            replicas_for_rate(
                 rate,
                 rps_per_replica=rps_per_replica,
                 target_utilization=target_utilization,
                 min_replicas=min_replicas,
                 max_replicas=max_replicas,
-            ),
-        }
-        for index, rate in enumerate(rates)
-    ]
+            )
+        )
+        forecast.append(
+            {
+                "starts_at": (last_start + step * (index + 1)).isoformat(),
+                "rps": rate,
+                "replicas": replica_counts[-1],
+            }
+        )
 
-    peak_forecast_rps = max(bucket["rps"] for bucket in forecast)
-    recommended_replicas = max(bucket["replicas"] for bucket in forecast)
+    peak_forecast_rps = max(rates)
+    recommended_replicas = max(replica_counts)
     return {
         **plan,
         "status": "ok",
@@ -264,7 +269,7 @@ def plan_and_record(pool, *, model_name: str, settings, now: datetime | None = N
     if not settings.scaling_enabled:
         return None
 
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     since = now - timedelta(
         minutes=settings.scaling_lookback_minutes + settings.scaling_step_minutes
     )

@@ -1,5 +1,5 @@
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -110,7 +110,8 @@ def test_batch_empty_rejected():
 
 
 def test_batch_too_large_rejected():
-    records = [{"timestamp": "2025-04-01T12:00:00", "temperature_c": 25.0, "humidity_pct": 55.0}] * 257
+    record = {"timestamp": "2025-04-01T12:00:00", "temperature_c": 25.0, "humidity_pct": 55.0}
+    records = [record] * 257
     with TestClient(app) as client:
         response = client.post("/predict/batch", json={"records": records})
 
@@ -120,7 +121,8 @@ def test_batch_too_large_rejected():
 def test_batch_invalid_record_rejected():
     records = [
         {"timestamp": "2025-04-01T12:00:00", "temperature_c": 25.0, "humidity_pct": 55.0},
-        {"timestamp": "2025-04-01T13:00:00", "temperature_c": 26.0, "humidity_pct": 150.0}, # Invalid
+        # Invalid
+        {"timestamp": "2025-04-01T13:00:00", "temperature_c": 26.0, "humidity_pct": 150.0},
     ]
     with TestClient(app) as client:
         response = client.post("/predict/batch", json={"records": records})
@@ -343,8 +345,8 @@ def test_quality_report_empty_window_does_not_fabricate_failures(baseline_model)
 
 
 def test_quality_report_ignores_other_model_versions(baseline_model):
+
     from psycopg.types.json import Jsonb
-    from datetime import datetime, timezone
 
     with TestClient(app) as client:
         pool = client.app.state.pool
@@ -367,11 +369,12 @@ def test_quality_report_ignores_other_model_versions(baseline_model):
 
 def _register_version(pg, store, tmp_path, version, feature_schema=None, metrics=None):
     """Train a tiny deterministic model and register it under `version`."""
+    from xgboost import XGBRegressor
+
     from kern.data.features import build_features
     from kern.data.generate import generate_dataset
     from kern.quality import profile_reference
     from kern.registry import register
-    from xgboost import XGBRegressor
 
     df = generate_dataset("2025-01-01", 200, 7)
     X = build_features(df)
@@ -445,7 +448,7 @@ def test_promote_rejects_a_version_that_cannot_be_loaded(pg, store, baseline_mod
 
 
 def test_outcomes_upsert_and_feed_the_performance_report(baseline_model):
-    target = datetime.now(timezone.utc) + timedelta(hours=1)
+    target = datetime.now(UTC) + timedelta(hours=1)
 
     with TestClient(app) as client:
         prediction = client.post("/predict", json={
@@ -477,13 +480,11 @@ def test_outcomes_upsert_and_feed_the_performance_report(baseline_model):
 
 
 def test_outcomes_reject_non_finite_values(baseline_model):
-    target = datetime.now(timezone.utc) + timedelta(hours=1)
+    target = datetime.now(UTC) + timedelta(hours=1)
     # Sent as raw text: the default JSON encoder refuses to serialise infinity,
     # but a hostile or buggy client can still put the literal on the wire.
-    body = (
-        '{"observations": [{"target_ts": "%s", "actual_mw": Infinity}]}'
-        % target.isoformat()
-    )
+    target_json = target.isoformat()
+    body = f'{{"observations": [{{"target_ts": "{target_json}", "actual_mw": Infinity}}]}}'
 
     with TestClient(app) as client:
         response = client.post(
@@ -494,7 +495,7 @@ def test_outcomes_reject_non_finite_values(baseline_model):
 
 
 def test_single_predictions_record_the_target_timestamp(baseline_model):
-    target = datetime.now(timezone.utc) + timedelta(hours=2)
+    target = datetime.now(UTC) + timedelta(hours=2)
 
     with TestClient(app) as client:
         client.post("/predict", json={
@@ -536,7 +537,7 @@ def test_promote_is_open_when_no_token_is_configured(baseline_model):
 
 
 def test_state_changing_endpoints_require_the_token(baseline_model):
-    target = datetime.now(timezone.utc) + timedelta(hours=1)
+    target = datetime.now(UTC) + timedelta(hours=1)
 
     with TestClient(app) as client:
         client.app.state.settings.api_token = "s3cret"

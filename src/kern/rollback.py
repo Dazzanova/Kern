@@ -9,7 +9,7 @@ the serving process's in-memory state, so the app owns the swap.
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from psycopg.types.json import Jsonb
 
@@ -220,7 +220,7 @@ def attempt(pool, store, *, model_name: str, trigger: str, settings) -> dict | N
     if trigger not in ("automatic", "manual"):
         raise ValueError(f"unknown rollback trigger: {trigger}")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     current = get_production(pool, model_name)
     if current is None:
         return None
@@ -283,8 +283,8 @@ def attempt(pool, store, *, model_name: str, trigger: str, settings) -> dict | N
             model_name=model_name,
             from_version=current.version,
             trigger=trigger,
-            reasons=reasons
-            + [
+            reasons=[
+                *reasons,
                 f"production {current.version} was promoted {age_hours:.1f}h ago, "
                 f"beyond the {settings.rollback_max_age_hours:g}h rollback window"
             ],
@@ -300,7 +300,7 @@ def attempt(pool, store, *, model_name: str, trigger: str, settings) -> dict | N
             model_name=model_name,
             from_version=current.version,
             trigger=trigger,
-            reasons=reasons + ["no archived version to restore"],
+            reasons=[*reasons, "no archived version to restore"],
             metrics=metrics,
         )
 
@@ -318,8 +318,7 @@ def attempt(pool, store, *, model_name: str, trigger: str, settings) -> dict | N
             model_name=model_name,
             from_version=current.version,
             trigger=trigger,
-            reasons=reasons
-            + [f"target {target.version} cannot be loaded: {error}"],
+            reasons=[*reasons, f"target {target.version} cannot be loaded: {error}"],
             metrics=metrics,
         )
 
@@ -329,8 +328,8 @@ def attempt(pool, store, *, model_name: str, trigger: str, settings) -> dict | N
             model_name=model_name,
             from_version=current.version,
             trigger=trigger,
-            reasons=reasons
-            + [
+            reasons=[
+                *reasons,
                 f"target {target.version} feature schema differs from production"
             ],
             metrics=metrics,

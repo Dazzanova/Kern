@@ -10,7 +10,7 @@ candidate is registered. Production, shadow, and canary state are never touched 
 import logging
 import math
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -55,7 +55,7 @@ def labeled_rows(
     One row per target hour: the latest prediction recorded at or before that hour wins.
     Batch events have no target and rows without a usable snapshot are ignored.
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     since = now - timedelta(days=window_days)
 
     with pool.connection() as conn:
@@ -223,7 +223,7 @@ def attempt(pool, store, *, model_name: str, trigger: str, settings) -> dict | N
     if trigger not in ("automatic", "manual"):
         raise ValueError(f"unknown retraining trigger: {trigger}")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     production = get_production(pool, model_name)
     if production is None:
         return None
@@ -272,8 +272,8 @@ def attempt(pool, store, *, model_name: str, trigger: str, settings) -> dict | N
             trigger=trigger,
             decision="skipped",
             version=None,
-            reasons=reasons
-            + [
+            reasons=[
+                *reasons,
                 f"only {len(rows)} labeled rows in the last "
                 f"{settings.retrain_window_days}d; need {settings.retrain_min_rows}"
             ],
@@ -314,7 +314,7 @@ def attempt(pool, store, *, model_name: str, trigger: str, settings) -> dict | N
             trigger=trigger,
             decision="failed",
             version=None,
-            reasons=reasons + [f"training failed: {error}"],
+            reasons=[*reasons, f"training failed: {error}"],
             metrics=metrics,
         )
 
@@ -336,8 +336,8 @@ def attempt(pool, store, *, model_name: str, trigger: str, settings) -> dict | N
         trigger=trigger,
         decision="registered",
         version=version,
-        reasons=reasons
-        + [
+        reasons=[
+            *reasons,
             f"trained on {len(train_rows)} rows and validated on "
             f"{len(holdout_rows)}",
             "registered as a candidate; production unchanged",

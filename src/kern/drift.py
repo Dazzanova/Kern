@@ -46,10 +46,15 @@ def psi(reference, observed, bins: int = 10) -> float:
     reference_counts, _ = np.histogram(reference, bins=edges)
     observed_counts, _ = np.histogram(observed, bins=edges)
 
-    reference_share = np.clip(reference_counts / max(reference_counts.sum(), 1), PSI_EPSILON, None)
-    observed_share = np.clip(observed_counts / max(observed_counts.sum(), 1), PSI_EPSILON, None)
+    reference_share = np.clip(
+        reference_counts / max(int(reference_counts.sum()), 1), PSI_EPSILON, None
+    )
+    observed_share = np.clip(
+        observed_counts / max(int(observed_counts.sum()), 1), PSI_EPSILON, None
+    )
 
-    return float(np.sum((observed_share - reference_share) * np.log(observed_share / reference_share)))
+    ratios = np.log(observed_share / reference_share)
+    return float(np.sum((observed_share - reference_share) * ratios))
 
 
 def ks(reference, observed) -> tuple[float, float]:
@@ -86,7 +91,11 @@ def overall_status(checks: list[dict]) -> str:
     the status a function of sample size rather than of drift.
     """
     order = {"pass": 0, "warn": 1, "fail": 2}
-    statuses = [check["status"] for check in checks if check["method"] == "psi" and check["status"] in order]
+    statuses = [
+        check["status"]
+        for check in checks
+        if check["method"] == "psi" and check["status"] in order
+    ]
     if not statuses:
         return "insufficient_data"
     return max(statuses, key=lambda status: order[status])

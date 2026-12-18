@@ -1,5 +1,5 @@
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -84,7 +84,7 @@ def _insert_labeled(
 
 
 def _seed_rows(pg, count=20, *, days_ago=10):
-    base = datetime.now(timezone.utc) - timedelta(days=days_ago)
+    base = datetime.now(UTC) - timedelta(days=days_ago)
     for index in range(count):
         target = base + timedelta(minutes=index)
         actual = 150.0 + 10.0 * math.sin(index / 3.0) + index
@@ -125,7 +125,7 @@ def _open_incident(pg, version, *, kind="performance", severity="critical"):
 
 
 def test_split_rows_keeps_the_newest_rows_as_holdout():
-    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
     rows = [{"timestamp": base + timedelta(hours=index)} for index in range(10)]
 
     train, holdout = retraining.split_rows(rows, 0.2)
@@ -140,7 +140,7 @@ def test_split_rows_keeps_the_newest_rows_as_holdout():
 
 
 def test_split_rows_keeps_both_sides_non_empty():
-    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
     rows = [
         {"timestamp": base},
         {"timestamp": base + timedelta(hours=1)},
@@ -155,12 +155,12 @@ def test_split_rows_keeps_both_sides_non_empty():
 
 def test_split_rows_rejects_invalid_input():
     with pytest.raises(ValueError):
-        retraining.split_rows([{"timestamp": datetime.now(timezone.utc)}], 0.2)
+        retraining.split_rows([{"timestamp": datetime.now(UTC)}], 0.2)
     with pytest.raises(ValueError):
         retraining.split_rows(
             [
-                {"timestamp": datetime.now(timezone.utc)},
-                {"timestamp": datetime.now(timezone.utc)},
+                {"timestamp": datetime.now(UTC)},
+                {"timestamp": datetime.now(UTC)},
             ],
             1.0,
         )
@@ -168,7 +168,7 @@ def test_split_rows_rejects_invalid_input():
 
 @pytest.mark.db
 def test_labeled_rows_join_dedupe_and_filter(pg):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     target = now - timedelta(days=3)
     _insert_labeled(

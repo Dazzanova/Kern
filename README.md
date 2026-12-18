@@ -1,5 +1,9 @@
 # Kern
 
+[![CI](https://github.com/Dazzanova/Kern/actions/workflows/ci.yml/badge.svg)](https://github.com/Dazzanova/Kern/actions/workflows/ci.yml)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 **Kern is a self-hosted model-serving and reliability platform for electricity-load forecasts.** It serves an XGBoost model through a FastAPI API, stores versioned artifacts and metadata, records inference telemetry, evaluates delayed outcomes, and provides controlled model rollout and recovery workflows.
 
 The repository includes a lightweight web dashboard at `/` for service health, model registry, monitoring, incidents, live forecasts, and recording actual outcomes. The API remains available at `/docs`.
@@ -61,10 +65,21 @@ flowchart TD
 
 From the repository root:
 
-```bash
+### Option A: the whole stack in one command
+
+```
+docker compose up --build
+```
+
+This starts PostgreSQL and MinIO, trains and registers the deterministic baseline in a one-shot init container, then serves the API. Nothing else to run.
+
+### Option B: local development loop
+
+```
 uv sync
-docker compose up -d
+docker compose up -d postgres minio
 cp .env.example .env
+uv run python -m kern.training.train
 uv run python scripts/register_baseline.py
 uv run python -m uvicorn src.kern.serving.app:app --reload --port 8000
 ```

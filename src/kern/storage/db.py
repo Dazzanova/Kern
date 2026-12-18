@@ -20,7 +20,9 @@ def ensure_database(dsn: str) -> None:
     """Create the database named in `dsn` if it does not exist yet."""
     params = conninfo_to_dict(dsn)
     target = params.pop("dbname", "kern")
-    admin_dsn = make_conninfo(**params, dbname="postgres")
+    # psycopg's loose `**kwargs` conninfo API cannot be satisfied statically for
+    # an unpacked dict; the parsed values are valid conninfo parameters.
+    admin_dsn = make_conninfo(**params, dbname="postgres")  # type: ignore[arg-type]
 
     with psycopg.connect(admin_dsn, autocommit=True) as conn:
         exists = conn.execute(
@@ -28,7 +30,7 @@ def ensure_database(dsn: str) -> None:
         ).fetchone()
         if exists:
             return
-        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(target)))
+        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(str(target))))
 
 
 def apply_migrations(

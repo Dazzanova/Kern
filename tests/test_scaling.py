@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -42,16 +42,16 @@ def _seed_rising_buckets(pg, *, now, step_minutes=5):
 
 
 def test_bucket_requests_aligns_and_excludes_the_partial_bucket():
-    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=UTC)
     rows = [
-        datetime(2026, 1, 1, 11, 46, tzinfo=timezone.utc),
-        datetime(2026, 1, 1, 11, 47, tzinfo=timezone.utc),
-        datetime(2026, 1, 1, 11, 48, tzinfo=timezone.utc),
-        datetime(2026, 1, 1, 11, 51, tzinfo=timezone.utc),
-        datetime(2026, 1, 1, 11, 59, tzinfo=timezone.utc),
-        datetime(2026, 1, 1, 11, 59, 30, tzinfo=timezone.utc),
-        datetime(2026, 1, 1, 12, 0, 10, tzinfo=timezone.utc),
-        datetime(2026, 1, 1, 11, 44, tzinfo=timezone.utc),
+        datetime(2026, 1, 1, 11, 46, tzinfo=UTC),
+        datetime(2026, 1, 1, 11, 47, tzinfo=UTC),
+        datetime(2026, 1, 1, 11, 48, tzinfo=UTC),
+        datetime(2026, 1, 1, 11, 51, tzinfo=UTC),
+        datetime(2026, 1, 1, 11, 59, tzinfo=UTC),
+        datetime(2026, 1, 1, 11, 59, 30, tzinfo=UTC),
+        datetime(2026, 1, 1, 12, 0, 10, tzinfo=UTC),
+        datetime(2026, 1, 1, 11, 44, tzinfo=UTC),
     ]
 
     buckets = scaling.bucket_requests(
@@ -138,14 +138,14 @@ def test_build_plan_reports_insufficient_data():
 
 
 def test_build_plan_sizes_the_peak_across_the_horizon():
-    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=UTC)
     buckets = scaling.bucket_requests(
         [
-            datetime(2026, 1, 1, 11, 46, tzinfo=timezone.utc),
+            datetime(2026, 1, 1, 11, 46, tzinfo=UTC),
         ]
         * 10
-        + [datetime(2026, 1, 1, 11, 51, tzinfo=timezone.utc)] * 30
-        + [datetime(2026, 1, 1, 11, 56, tzinfo=timezone.utc)] * 60,
+        + [datetime(2026, 1, 1, 11, 51, tzinfo=UTC)] * 30
+        + [datetime(2026, 1, 1, 11, 56, tzinfo=UTC)] * 60,
         now=now,
         step_minutes=5,
         lookback_minutes=15,
@@ -176,7 +176,7 @@ def test_build_plan_sizes_the_peak_across_the_horizon():
 
 @pytest.mark.db
 def test_plan_and_record_persists_a_plan(pg, baseline_model):
-    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=UTC)
     _seed_rising_buckets(pg, now=now)
 
     plan = scaling.plan_and_record(
@@ -203,7 +203,7 @@ def test_plan_and_record_persists_a_plan(pg, baseline_model):
 
 @pytest.mark.db
 def test_no_telemetry_records_an_insufficient_plan(pg, baseline_model):
-    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=UTC)
 
     plan = scaling.plan_and_record(
         pg, model_name=MODEL, settings=settings(), now=now
@@ -217,7 +217,7 @@ def test_no_telemetry_records_an_insufficient_plan(pg, baseline_model):
 
 @pytest.mark.db
 def test_disabled_scaling_writes_nothing(pg, baseline_model):
-    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=UTC)
     _seed_rising_buckets(pg, now=now)
 
     result = scaling.plan_and_record(
@@ -242,7 +242,7 @@ def test_scaling_plan_endpoint_returns_404_without_a_plan(pg, baseline_model):
 
 @pytest.mark.db
 def test_scaling_endpoints_return_latest_and_history(pg, baseline_model):
-    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=UTC)
     _seed_rising_buckets(pg, now=now)
     first = scaling.plan_and_record(
         pg,
@@ -272,7 +272,7 @@ def test_scaling_endpoints_return_latest_and_history(pg, baseline_model):
 
 @pytest.mark.db
 def test_evaluate_exposes_and_persists_scaling(pg, baseline_model):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     _seed_rising_buckets(pg, now=now)
 
     with TestClient(app) as client:
@@ -300,7 +300,7 @@ def test_evaluate_exposes_and_persists_scaling(pg, baseline_model):
 
 @pytest.mark.db
 def test_retention_prunes_old_scaling_plans(pg, baseline_model):
-    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 12, 0, 30, tzinfo=UTC)
     _seed_rising_buckets(pg, now=now)
     scaling.plan_and_record(
         pg,

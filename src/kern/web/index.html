@@ -58,6 +58,16 @@
             <div class="model-stats"><div><span>Holdout MAE</span><strong id="model-mae">—</strong></div><div><span>Holdout RMSE</span><strong id="model-rmse">—</strong></div></div>
             <div class="registry-list" id="registry-list"><div class="empty-state">Loading registered versions…</div></div>
           </article>
+          <article class="panel outcome-panel">
+            <div class="panel-heading"><div><h2>Record actual outcome<</h2>/h2><p>Use the same target time as a previous forecast to measure accuracy.</p></div><span class="panel-tag">LABEL FEEDBACK</span></div>
+            <form id="outcome-form" class="prediction-form">
+              <label>Forecast target time<input name="target_ts" type="datetime-local" required /></label>
+              <label>Actual load <span>(MW)</span><input name="actual_mw" type="number" min="0" step="0.01" placeholder="e.g. 1024.5" required /></label>
+              <label>API token <span>(required if configured)</span><input name="api_token" type="password" autocomplete="off" placeholder="KERN_API_TOKEN" /></label>
+              <button class="primary-button" type="submit" id="outcome-button">Submit actual outcome <span>→</span></button>
+            </form>
+            <div class="prediction-result hidden" id="outcome-result" aria-live="polite"></div>
+          </article>
         </section>
 
         <section class="content-grid lower-grid" id="monitoring">

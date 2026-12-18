@@ -6,7 +6,15 @@ import pandas as pd
 import pytest
 from xgboost import XGBRegressor
 
-from kern.registry import ModelVersion, register
+from kern.registry import (
+    ModelNotFound,
+    ModelVersion,
+    RegistryError,
+    get_version,
+    load_production,
+    promote,
+    register,
+)
 from kern.storage.objects import ObjectStore
 
 FEATURE_COLUMNS = [
@@ -91,8 +99,6 @@ def test_reregistering_different_artifact_raises(pg, store, artifact, tmp_path):
                  metrics={}, feature_schema=["temperature_c"], reference_profile=FEATURES)
 
 
-from kern.registry import ModelNotFound, RegistryError, get_version, load_production, promote
-
 
 def _register(pg, store, artifact, name, version):
     return register(pg, store, name=name, version=version, artifact_path=artifact,
@@ -144,7 +150,7 @@ def named_artifact(tmp_path):
 def test_load_production_returns_verified_model(pg, store, named_artifact):
     register(pg, store, name="test-load", version="v1", artifact_path=named_artifact,
              metrics={}, feature_schema=FEATURE_COLUMNS,
-             reference_profile={c: FEATURES["temperature_c"] for c in FEATURE_COLUMNS})
+             reference_profile=dict.fromkeys(FEATURE_COLUMNS, FEATURES["temperature_c"]))
     promote(pg, name="test-load", version="v1")
 
     model, record = load_production(pg, store, "test-load")
@@ -181,7 +187,7 @@ def test_load_production_rejects_tampered_artifact(pg, store, named_artifact):
     record = register(
         pg, store, name="test-tamper", version="v1", artifact_path=named_artifact,
         metrics={}, feature_schema=FEATURE_COLUMNS,
-        reference_profile={c: FEATURES["temperature_c"] for c in FEATURE_COLUMNS},
+        reference_profile=dict.fromkeys(FEATURE_COLUMNS, FEATURES["temperature_c"]),
     )
     promote(pg, name="test-tamper", version="v1")
 

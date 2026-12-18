@@ -5,7 +5,7 @@ the logic lives here rather than in the route handlers. Each builder takes an ex
 `since` so a single cycle can use one clock for all three reports.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Protocol
 
 from kern.drift import (
@@ -52,7 +52,7 @@ def quality_report(
         evaluate_features(current.reference_profile, observations) if rows else []
     )
 
-    window_end = datetime.now(timezone.utc)
+    window_end = datetime.now(UTC)
     if checks:
         with pool.connection() as conn, conn.cursor() as cursor:
             cursor.executemany(
@@ -98,7 +98,7 @@ def performance_report(
             (current.name, since),
         ).fetchall()
 
-    report = summarize_performance(rows, {ts: value for ts, value in outcome_rows})
+    report = summarize_performance(rows, dict(outcome_rows))
     return {"window": window, "model_version": current.version, **report}
 
 
@@ -184,7 +184,7 @@ def drift_report(
             }
         )
 
-    window_end = datetime.now(timezone.utc)
+    window_end = datetime.now(UTC)
     if checks:
         with pool.connection() as conn, conn.cursor() as cursor:
             cursor.executemany(

@@ -13,7 +13,7 @@ MODEL_DIR = ROOT / "models"
 
 TARGET = "load_mw"
 
-__all__ = ["build_features", "train_model", "main"]
+__all__ = ["build_features", "main", "train_model"]
 
 
 def train_model(
