@@ -14,6 +14,7 @@ from kern.registry import (
     load_version,
     promote,
 )
+from kern.serving.metrics import set_served_version
 from kern.serving.runtime import ModelState, require_token
 
 router = APIRouter()
@@ -124,6 +125,7 @@ def promote_model(name: str, version: str, request: Request, force: bool = False
             reference_profile=promoted.reference_profile,
             reference_sample=promoted.reference_sample,
         )
+        set_served_version(promoted.version)
     except Exception:
         # The commit already happened; the database is the source of truth and the
         # next restart converges. Surface the failure rather than pretend success.

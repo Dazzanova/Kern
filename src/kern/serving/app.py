@@ -14,7 +14,9 @@ from fastapi import FastAPI
 
 from kern import evaluation, shadow
 from kern.config import get_settings
+from kern.logging_config import configure_logging
 from kern.registry import load_production
+from kern.serving import metrics
 from kern.serving.routes import all_routers
 from kern.serving.runtime import (
     ModelState,
@@ -32,6 +34,7 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    configure_logging(settings.log_json)
     pool = None
     runner = None
     try:
@@ -61,6 +64,7 @@ async def lifespan(app: FastAPI):
         )
         app.state.recorder = recorder
         app.state.writer = writer
+        metrics.set_served_version(record.version)
         app.state.shadow = load_shadow(pool, store, settings.model_name, record)
         canary_state, canary_fraction = load_canary(
             pool, store, settings.model_name, record
@@ -126,3 +130,5 @@ app = FastAPI(
 
 for router in all_routers:
     app.include_router(router)
+
+metrics.instrument(app)

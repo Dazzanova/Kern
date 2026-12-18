@@ -6,9 +6,10 @@ from uuid import uuid4
 
 import numpy as np
 import pandas as pd
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 
 from kern.data.features import build_features
+from kern.serving.ratelimit import rate_limit
 from kern.serving.runtime import (
     predict_with_canary,
     record_telemetry,
@@ -24,7 +25,9 @@ from kern.serving.schemas import (
 router = APIRouter()
 
 
-@router.post("/predict", response_model=PredictionResponse)
+@router.post(
+    "/predict", response_model=PredictionResponse, dependencies=[Depends(rate_limit)]
+)
 def predict(payload: PredictionRequest, request: Request):
     request_id = str(uuid4())
     current = request.app.state.current
@@ -74,7 +77,11 @@ def predict(payload: PredictionRequest, request: Request):
     )
 
 
-@router.post("/predict/batch", response_model=BatchPredictionResponse)
+@router.post(
+    "/predict/batch",
+    response_model=BatchPredictionResponse,
+    dependencies=[Depends(rate_limit)],
+)
 def predict_batch(payload: BatchPredictionRequest, request: Request):
     request_id = str(uuid4())
     current = request.app.state.current

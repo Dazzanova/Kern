@@ -24,6 +24,12 @@ class Settings(BaseSettings):
     model_name: str = "load-forecast"
     # Empty disables auth on the promote and outcome-ingestion endpoints.
     api_token: str = ""
+    # Advisory in-process rate limit for the prediction endpoints; 0 disables.
+    rate_limit_rps: float = Field(default=0.0, ge=0.0)
+    # Bucket capacity: the burst allowed before the rate limit applies.
+    rate_limit_burst: int = Field(default=16, ge=1)
+    # Emit structured JSON logs instead of plain text.
+    log_json: bool = False
     reference_sample_size: int = Field(default=1000, gt=0)
     drift_min_samples: int = Field(default=100, gt=0)
     # Seconds between scheduled detection cycles; 0 disables the loop.
