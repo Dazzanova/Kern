@@ -974,3 +974,34 @@ def test_shadow_endpoints_require_the_token(baseline_model):
             assert client.delete("/shadow").status_code == 401
         finally:
             client.app.state.settings.api_token = ""
+
+
+def test_metrics_reports_the_served_version(baseline_model):
+    with TestClient(app) as client:
+        response = client.get("/metrics")
+
+    assert response.status_code == 200
+    assert (
+        f'kern_served_model_info{{version="{baseline_model}"}} 1' in response.text
+    )
+
+
+def test_rate_limit_returns_429_with_retry_after(baseline_model):
+    payload = {
+        "timestamp": "2025-04-01T12:00:00",
+        "temperature_c": 25.0,
+        "humidity_pct": 55.0,
+    }
+    with TestClient(app) as client:
+        client.app.state.settings.rate_limit_rps = 0.01
+        client.app.state.settings.rate_limit_burst = 1
+        try:
+            first = client.post("/predict", json=payload)
+            second = client.post("/predict", json=payload)
+        finally:
+            client.app.state.settings.rate_limit_rps = 0.0
+            client.app.state.settings.rate_limit_burst = 16
+
+    assert first.status_code == 200
+    assert second.status_code == 429
+    assert int(second.headers["retry-after"]) >= 1

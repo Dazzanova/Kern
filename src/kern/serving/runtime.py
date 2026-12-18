@@ -18,6 +18,7 @@ from xgboost import XGBRegressor
 
 from kern import canary, retraining, rollback, scaling, shadow
 from kern.registry import ModelNotFound, ModelVersion, RegistryError, load_version
+from kern.serving.metrics import set_served_version
 from kern.telemetry import PredictionEvent, TelemetryRecorder
 
 logger = logging.getLogger(__name__)
@@ -261,6 +262,7 @@ def run_rollback(app: FastAPI, *, trigger: str = "automatic") -> dict | None:
             reference_profile=record.reference_profile,
             reference_sample=record.reference_sample,
         )
+        set_served_version(record.version)
         if getattr(state, "canary", None) is not None and state.canary.version in (
             event["from_version"],
             event["to_version"],

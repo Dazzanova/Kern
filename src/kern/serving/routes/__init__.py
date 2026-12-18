@@ -1,5 +1,6 @@
 """Route modules, each owning one slice of the API surface."""
 
+from kern.serving import metrics
 from kern.serving.routes import (
     canary,
     dashboard,
@@ -23,4 +24,5 @@ all_routers = [
     outcomes.router,
     monitoring.router,
     ops.router,
+    metrics.router,
 ]

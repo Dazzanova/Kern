@@ -1,0 +1,44 @@
+name: Benchmark
+
+# Manual trigger (Actions tab -> Benchmark -> Run workflow) plus a weekly run.
+# Numbers are workload- and hardware-specific observations, not SLOs; the
+# results.json artifact is the record of what ran.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"
+
+jobs:
+  serving:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KERN_DATABASE_URL: postgresql://kern:kern@localhost:5432/kern
+      KERN_S3_ENDPOINT: http://localhost:9000
+      KERN_S3_BUCKET: kern-models
+      KERN_S3_ACCESS_KEY: kern
+      KERN_S3_SECRET_KEY: kern-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Start PostgreSQL and MinIO
+        run: docker compose up -d --wait postgres minio
+      - run: uv sync --frozen
+      - name: Train and register the baseline
+        run: |
+          uv run python -m kern.training.train
+          uv run python scripts/register_baseline.py
+      - name: Serve the API
+        run: |
+          uv run --no-sync uvicorn src.kern.serving.app:app --host 127.0.0.1 --port 8000 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:8000/health >/dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:8000/ready >/dev/null
+      - name: Run the serving benchmark
+        run: uv run --no-sync python benchmarks/serving_perf.py
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: serving-benchmark
+          path: benchmarks/results.json
