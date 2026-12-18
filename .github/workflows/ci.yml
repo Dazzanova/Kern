@@ -54,32 +54,6 @@ jobs:
 
   test-integration:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: kern
-          POSTGRES_PASSWORD: kern
-          POSTGRES_DB: kern
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U kern -d kern"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 30
-      minio:
-        image: bitnami/minio:latest
-        env:
-          MINIO_ROOT_USER: kern
-          MINIO_ROOT_PASSWORD: kern-secret
-        ports:
-          - 9000:9000
-        options: >-
-          --health-cmd "curl -f http://localhost:9000/minio/health/live"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 30
     env:
       KERN_TEST_DATABASE_URL: postgresql://kern:kern@localhost:5432/kern_test
       KERN_S3_ENDPOINT: http://localhost:9000
@@ -91,6 +65,11 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
+      # The exact compose stack developers run locally — same images, same
+      # healthchecks. bitnami/minio was removed from Docker Hub (Bitnami's 2025
+      # free-catalog shutdown), which is why the services: block failed to pull.
+      - name: Start PostgreSQL and MinIO
+        run: docker compose up -d --wait postgres minio
       - run: uv sync --frozen
       - name: Run full test suite against live services
         run: uv run pytest --cov=kern --cov-branch --cov-report=term -q
