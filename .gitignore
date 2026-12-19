@@ -36,6 +36,10 @@ dist/
 *.egg-info/
 .eggs/
 
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
 # ML artifacts
 *.pkl
 *.pickle
@@ -56,3 +60,4 @@ docs/superpowers/
 # Temporary files
 *.tmp
 *.temp
+frontend/tsconfig.tsbuildinfo

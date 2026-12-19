@@ -71,12 +71,31 @@ jobs:
       - name: Start PostgreSQL and MinIO
         run: docker compose up -d --wait postgres minio
       - run: uv sync --frozen
+      - name: Build the dashboard bundle (SPA tests need it)
+        run: npm ci --no-fund --no-audit && npm run build
+        working-directory: frontend
       - name: Run full test suite against live services
         run: uv run pytest --cov=kern --cov-branch --cov-report=term -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-fund --no-audit
+        working-directory: frontend
+      - name: Type-check and build
+        run: npm run build
+        working-directory: frontend
 
   docker:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build the serving image
+      - name: Build the serving image (includes the frontend bundle)
         run: docker build -t kern:ci .

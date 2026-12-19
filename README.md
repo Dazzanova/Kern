@@ -6,7 +6,7 @@
 
 **Kern is a self-hosted model-serving and reliability platform for electricity-load forecasts.** It serves an XGBoost model through a FastAPI API, stores versioned artifacts and metadata, records inference telemetry, evaluates delayed outcomes, and provides controlled model rollout and recovery workflows.
 
-The repository includes a lightweight web dashboard at `/` for service health, model registry, monitoring, incidents, live forecasts, and recording actual outcomes. The API remains available at `/docs`.
+The repository includes a React dashboard (TypeScript, Vite, Tailwind) at `/` with four views: **Overview** (service health, try-a-forecast with a live chart, recent incidents), a **rollout console** (registry, gated promote/shadow/canary/rollback actions with policy-rejection reasons), **Monitoring** (latency percentiles, accuracy, per-feature drift charts), and **Incidents**. The API remains available at `/docs`, and `/metrics` is scrape-ready for Prometheus.
 
 > Kern is an experimental/development platform. The forecast dataset is real open grid data (see [Data](#data)); benchmark results are environment-specific observations, not production guarantees.
 
@@ -82,6 +82,13 @@ cp .env.example .env
 uv run python -m kern.training.train
 uv run python scripts/register_baseline.py
 uv run python -m uvicorn src.kern.serving.app:app --reload --port 8000
+```
+
+The dashboard ships as a built bundle; to work on it with hot reload, run the
+backend above plus a second terminal:
+
+```
+cd frontend && npm install && npm run dev   # Vite proxies API paths to :8000
 ```
 
 If your Docker installation only provides the legacy command, `docker-compose up -d` is equivalent. If `.env` is not present in your checkout, use the defaults from `src/kern/config.py` or create `.env` with the settings you need. Do not commit `.env` or put secrets in source control.
@@ -234,6 +241,16 @@ uv run python scripts/build_dataset.py
 ```
 
 The test suite deliberately keeps using a small synthetic generator instead: hermetic, deterministic, and fast (see ADR 0013). The reasoning behind this dataset choice — and behind the registry, promotion gate, advisory lock, rate limiter, metrics labels, and more — is recorded in [ADR/README.md](ADR/README.md).
+
+## Deployment
+
+The platform deploys as the single Docker image CI builds. The reference
+deployment — one Fly.io machine, managed Neon Postgres, Cloudflare R2 as the
+S3-compatible registry store, bearer auth, rate limiting, JSON logs, and a
+30-minute demo seeder — is documented step by step in
+[docs/deployment.md](docs/deployment.md) and reasoned about in
+[ADR 0015](ADR/0015-public-demo-deployment.md). Everything sits within the
+free tiers of all three services.
 
 ## Benchmarks
 

@@ -1,0 +1,26 @@
+name: Demo seed
+
+# Keeps a deployed public demo alive: one forecast, one outcome, and one
+# evaluation cycle every 30 minutes, so the dashboard always shows traffic.
+# Requires repository secrets: DEMO_URL (e.g. https://kern-demo.fly.dev)
+# and DEMO_TOKEN (the deployed instance's KERN_API_TOKEN).
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Seed the demo instance
+        run: uv run --no-sync python scripts/seed_demo.py
+        env:
+          DEMO_URL: ${{ secrets.DEMO_URL }}
+          KERN_API_TOKEN: ${{ secrets.DEMO_TOKEN }}
