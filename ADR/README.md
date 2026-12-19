@@ -20,5 +20,7 @@ replacement.
 | [0011](0011-json-logging-flag.md) | JSON logging behind a flag, installed idempotently | Two audiences; restarts must not stack handlers |
 | [0012](0012-ci-runs-compose.md) | CI tests the same compose stack as developers | One stack, one set of failure modes |
 | [0013](0013-real-open-dataset.md) | Real open grid + weather data; tests stay synthetic | Honest numbers, hermetic tests |
+| [0014](0014-react-spa-dashboard.md) | React SPA (Vite + TS), served by the API, registered last | Real toolchain, one origin, no second service |
+| [0015](0015-public-demo-deployment.md) | Public demo on Fly.io with Neon + R2, seeded by cron | Managed stores, hardened endpoint, $0 |
 
 To add a record: copy the nearest one, bump the number, keep it short.

@@ -27,15 +27,17 @@ def test_metrics_endpoint_counts_requests():
     assert 'path="/health"' in after
 
 
-def test_metrics_counts_unmatched_paths_without_error():
+def test_metrics_labels_the_spa_fallback_template():
     client = TestClient(app)
 
+    # Client-side routes hit the catch-all; the label is the route template,
+    # never the raw path (ADR 0009).
     response = client.get("/definitely-not-a-route")
-    assert response.status_code == 404
+    assert response.status_code == 200
 
     body = client.get("/metrics").text
-    assert 'path="unmatched"' in body
-    assert 'status="404"' in body
+    assert 'path="/{spa_path:path}"' in body
+    assert 'status="200"' in body
 
 
 def test_served_version_gauge_swaps():

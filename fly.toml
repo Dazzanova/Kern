@@ -1,0 +1,29 @@
+# Fly.io deployment for the Kern demo.
+#
+# 1. `fly launch --no-deploy` (it detects this file; pick your app name)
+# 2. set the secrets from docs/deployment.md, then `fly deploy`
+#
+# The machine stays running (min_machines_running = 1) so the demo answers
+# instantly; set auto_stop_machines = true if you would rather save the
+# free allowance at the cost of cold starts.
+
+app = "kern-demo"
+primary_region = "iad"
+
+[build]
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.checks]
+    interval = "30s"
+    timeout = "5s"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

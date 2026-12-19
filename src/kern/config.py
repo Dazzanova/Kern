@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     rate_limit_burst: int = Field(default=16, ge=1)
     # Emit structured JSON logs instead of plain text.
     log_json: bool = False
+    # Where the built dashboard lives; empty uses frontend/dist at the repo root.
+    static_dir: str = ""
     reference_sample_size: int = Field(default=1000, gt=0)
     drift_min_samples: int = Field(default=100, gt=0)
     # Seconds between scheduled detection cycles; 0 disables the loop.

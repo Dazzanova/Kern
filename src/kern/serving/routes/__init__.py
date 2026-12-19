@@ -14,8 +14,9 @@ from kern.serving.routes import (
 )
 
 # Included by app.py in this order; routes across modules never conflict.
+# dashboard.router stays LAST: it ends in a catch-all SPA fallback, so every
+# real API route must be registered before it.
 all_routers = [
-    dashboard.router,
     health.router,
     predict.router,
     models.router,
@@ -25,4 +26,5 @@ all_routers = [
     monitoring.router,
     ops.router,
     metrics.router,
+    dashboard.router,
 ]
