@@ -8,7 +8,7 @@
 
 The repository includes a lightweight web dashboard at `/` for service health, model registry, monitoring, incidents, live forecasts, and recording actual outcomes. The API remains available at `/docs`.
 
-> Kern is an experimental/development platform. The included forecast dataset and benchmark results are local experiments, not production guarantees.
+> Kern is an experimental/development platform. The forecast dataset is real open grid data (see [Data](#data)); benchmark results are environment-specific observations, not production guarantees.
 
 ## What it does
 
@@ -217,6 +217,23 @@ KERN_API_TOKEN=replace-with-a-private-random-value
 ```
 
 Restart the server after changing environment settings. For example, generate a token with `openssl rand -hex 32`. Never commit tokens, `.env` files, or credentials. Do not expose this development setup directly to the public internet without production-grade authentication, TLS, network controls, and secret management.
+
+## Data
+
+The forecast dataset is real open data, rebuilt by one script with no credentials:
+
+- **Load**: German national electricity consumption, ENTSO-E Transparency, redistributed by [Open Power System Data](https://open-power-system-data.org) (CC BY 4.0).
+- **Weather**: Berlin temperature and relative humidity, ERA5 via the [Open-Meteo archive API](https://open-meteo.com/en/docs/historical-weather-api) (CC BY 4.0) — a documented simplification of national weather.
+
+Split: `data/train.csv` = 2017-01-01 → 2018-12-31 (17,520 hourly rows, two full annual cycles); `data/test.csv` = 2019-Q1 (2,160 rows, temporal holdout). All timestamps are UTC. The baseline XGBoost model scores **MAE ≈ 4,493 MW / RMSE ≈ 5,287 MW** on the holdout — roughly 6% of mean national load, honest numbers for a compact feature set (the platform's subject is the reliability loop, not forecast skill). The absolute incident thresholds (`KERN_PERFORMANCE_MAE_WARN`/`FAIL`) are tuned to this scale; the relative promotion gate is dataset-independent.
+
+To rebuild the dataset from source:
+
+```
+uv run python scripts/build_dataset.py
+```
+
+The test suite deliberately keeps using a small synthetic generator instead: hermetic, deterministic, and fast (see ADR 0013). The reasoning behind this dataset choice — and behind the registry, promotion gate, advisory lock, rate limiter, metrics labels, and more — is recorded in [ADR/README.md](ADR/README.md).
 
 ## Benchmarks
 

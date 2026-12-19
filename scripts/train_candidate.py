@@ -1,6 +1,6 @@
 """Train a candidate on the training split and register it, without promoting it.
 
-The holdout is `data/test.csv` (April, after the January-March training window). Promotion
+The holdout is `data/test.csv` (2019-Q1, after the 2017-2018 training window). Promotion
 is a separate, policy-checked operation:
 
     uv run python scripts/train_candidate.py --version cand-1

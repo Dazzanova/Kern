@@ -37,8 +37,10 @@ class Settings(BaseSettings):
     # Days of telemetry, checks, and resolved incidents to keep; 0 disables pruning.
     retention_days: int = Field(default=30, ge=0)
     performance_min_samples: int = Field(default=20, ge=1)
-    performance_mae_warn: float = Field(default=90.0, gt=0)
-    performance_mae_fail: float = Field(default=120.0, gt=0)
+    # Absolute MW thresholds: tuned for the shipped German national-load
+    # dataset (holdout MAE ~4,500 MW); retune per grid — see ADR 0008.
+    performance_mae_warn: float = Field(default=5000.0, gt=0)
+    performance_mae_fail: float = Field(default=6500.0, gt=0)
     # Relative holdout-MAE improvement a candidate needs to be promotable.
     promotion_min_improvement: float = Field(default=0.02, ge=0.0, lt=1.0)
     # Paired outcomes required before /shadow/report issues a verdict.

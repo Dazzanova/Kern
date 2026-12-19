@@ -3,7 +3,7 @@
 The sample is derived metadata, not artifact identity: the digest and the stored
 artifact are untouched, so existing versions do not need re-registering.
 
-Requires: docker-compose up -d and data/train.csv (gitignored).
+Requires: docker-compose up -d and data/train.csv.
 """
 
 import sys
